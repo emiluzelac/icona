@@ -225,11 +225,11 @@ export function App() {
             {/* Brand */}
             <div className="flex items-center gap-2.5">
               <IconaMark size={26} className="shrink-0" />
-              <div>
-                <h1 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white leading-none">
+              <div className="flex items-baseline gap-2.5">
+                <h1 className="text-lg leading-none font-semibold tracking-tight text-gray-900 dark:text-white">
                   Icona
                 </h1>
-                <p className="mt-0.5 hidden text-xs text-gray-500 dark:text-slate-400 sm:block">
+                <p className="text-sm leading-none text-gray-500 dark:text-slate-400">
                   {iconNames.length.toLocaleString()} icons &middot; {STYLE_ORDER.length} styles
                 </p>
               </div>
