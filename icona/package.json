@@ -43,7 +43,7 @@
   },
   "scripts": {
     "generate": "node scripts/generate-icons.mjs",
-    "build": "npm run generate && tsup",
+    "build": "npm run generate && tsup && node scripts/write-types.mjs",
     "test": "node --test scripts/smoke-test.mjs",
     "prepublishOnly": "npm run build && npm test"
   },
