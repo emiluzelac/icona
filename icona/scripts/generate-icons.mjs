@@ -9,6 +9,8 @@ const workspaceRoot = path.resolve(packageRoot, "..");
 const sourceRoot = path.join(workspaceRoot, "svg");
 const iconsDir = path.join(packageRoot, "src", "icons");
 const indexPath = path.join(packageRoot, "src", "index.ts");
+const keywordsPath = path.join(sourceRoot, "keywords.json");
+const categoriesPath = path.join(sourceRoot, "categories.json");
 const reportPath = path.join(packageRoot, "icon-report.json");
 
 const STYLES = ["Bold", "BoldDuotone", "Broken", "LineDuotone", "Linear", "Outline"];
@@ -39,6 +41,11 @@ const REACT_ATTR_MAP = {
 
 const PRIMARY_COLORS = new Set(["#1C274C", "#1C274D", "#1c274c", "#1c274d"]);
 const SECONDARY_COLORS = new Set(["#8E93A6", "#8e93a6"]);
+
+// The weight almost every stroked icon is drawn at. It is IconBase's default, so
+// it is left off the paths and the `strokeWidth` prop can change it. Any other
+// width (the dots in a chat bubble) is a deliberate accent and stays on its path.
+const DEFAULT_STROKE_WIDTH = "1.5";
 
 function pascalCase(input) {
   const cleaned = input.replace(/\.svg$/i, "").replace(/[^a-zA-Z0-9]+/g, " ").trim();
@@ -75,6 +82,68 @@ function readSvgFiles() {
   return out;
 }
 
+/** svg/keywords.json belongs to the preview site; a word must still find an icon. */
+function checkKeywords(files) {
+  const bases = [...new Set(files.map((f) => f.base))];
+  const { $comment, ...keywords } = JSON.parse(fs.readFileSync(keywordsPath, "utf8"));
+  const lost = Object.entries(keywords).flatMap(([word, patterns]) =>
+    patterns
+      .filter((p) => !bases.some((b) => (p.endsWith("*") ? b.startsWith(p.slice(0, -1)) : b === p)))
+      .map((p) => `"${word}": "${p}" matches no icon`)
+  );
+  if (lost.length > 0) throw new Error(`svg/keywords.json:\n  ${lost.join("\n  ")}`);
+}
+
+/** Resolve svg/categories.json against the files: which category each icon is in. */
+function resolveCategories(files) {
+  const { categories, originals } = JSON.parse(fs.readFileSync(categoriesPath, "utf8"));
+  const problems = [];
+  const folderOf = new Map(files.map((f) => [f.base, f.category]));
+  const byFolder = new Map();
+  const byIcon = new Map();
+
+  for (const { id, folders = [], icons = [] } of categories) {
+    for (const folder of folders) {
+      if (byFolder.has(folder)) problems.push(`folder "${folder}" is in ${byFolder.get(folder)} and ${id}`);
+      if (!files.some((f) => f.category === folder)) problems.push(`${id}: no folder "${folder}"`);
+      byFolder.set(folder, id);
+    }
+    for (const pattern of icons) {
+      const matches = [...folderOf.keys()].filter((base) =>
+        pattern.endsWith("*") ? base.startsWith(pattern.slice(0, -1)) : base === pattern
+      );
+      if (matches.length === 0) problems.push(`${id}: "${pattern}" matches no icon`);
+      for (const base of matches) {
+        if (byIcon.has(base) && byIcon.get(base) !== id) {
+          problems.push(`"${base}" is claimed by ${byIcon.get(base)} and ${id}`);
+        }
+        byIcon.set(base, id);
+      }
+    }
+  }
+
+  const members = new Map(categories.map(({ id }) => [id, []]));
+  for (const [base, folder] of folderOf) {
+    const id = byIcon.get(base) ?? byFolder.get(folder);
+    if (id) members.get(id).push(pascalCase(base));
+    else problems.push(`"${folder}/${base}" has no category`);
+  }
+  for (const base of originals) {
+    if (!folderOf.has(base)) problems.push(`originals: no icon "${base}"`);
+  }
+  for (const [id, icons] of members) {
+    if (icons.length === 0) problems.push(`${id} is empty`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`svg/categories.json:\n  ${problems.join("\n  ")}`);
+  }
+
+  return {
+    categories: categories.map(({ id, label }) => ({ id, label, icons: members.get(id).sort() })),
+    originals: originals.map(pascalCase).sort()
+  };
+}
+
 function jsxAttrName(name) {
   if (name.startsWith("data-") || name.startsWith("aria-")) return name;
   if (REACT_ATTR_MAP[name]) return REACT_ATTR_MAP[name];
@@ -93,7 +162,6 @@ function transformColor(value, attr) {
 function shouldDropAttr(name) {
   if (STRIP_ATTRS.has(name)) return true;
   if (name === "xmlns" || name === "xmlns:xlink") return true;
-  if (name === "width" || name === "height") return true; // handled by IconBase
   return false;
 }
 
@@ -105,7 +173,7 @@ function escapeJsxAttr(value) {
   return normalizeAttrValue(value).replace(/"/g, "&quot;");
 }
 
-function cleanNode(node, ctx) {
+function cleanNode(node, ctx, inherited = {}) {
   if (node.type !== "element") return null;
   const tag = node.name;
   if (STRIP_ELEMENTS.has(tag)) return null;
@@ -142,8 +210,18 @@ function cleanNode(node, ctx) {
     attrs.opacity = "0.5";
   }
 
+  // Resolve the width onto each drawn element, never a group: the default is
+  // left to the root, an accent is written out, and an element that sets none
+  // gets SVG's own default of 1, which the root would otherwise replace.
+  const stroke = attrs.stroke ?? inherited.stroke;
+  const strokeWidth = attrs.strokeWidth ?? inherited.strokeWidth;
+  delete attrs.strokeWidth;
+  if (tag !== "g" && stroke && stroke !== "none" && strokeWidth !== DEFAULT_STROKE_WIDTH) {
+    attrs.strokeWidth = strokeWidth ?? "1";
+  }
+
   const children = (node.children || [])
-    .map((c) => cleanNode(c, ctx))
+    .map((c) => cleanNode(c, ctx, { stroke, strokeWidth }))
     .filter((c) => c !== null);
 
   return { tag, attrs, children };
@@ -189,6 +267,8 @@ async function main() {
 
   const files = readSvgFiles();
   console.log(`Found ${files.length} source SVGs`);
+  checkKeywords(files);
+  const { categories, originals } = resolveCategories(files);
 
   const finalNames = new Set();
   const manifest = [];
@@ -252,7 +332,8 @@ async function main() {
     .join("\n");
 
   const indexSource = [
-    `export type { IconaIconProps, IconaIcon, IconaStyle } from "./IconBase";`,
+    `export type { IconaIconProps, IconaIcon, IconaStyle, IconaCategory } from "./IconBase";`,
+    `import type { IconaCategory } from "./IconBase";`,
     exportLines,
     ``,
     `export const iconNames = [`,
@@ -262,6 +343,12 @@ async function main() {
     `export type IconaIconName = (typeof iconNames)[number];`,
     ``,
     `export const iconStyles = ["Linear", "Bold", "Outline", "Broken", "LineDuotone", "BoldDuotone"] as const;`,
+    ``,
+    `/** Every icon, by its name without the style suffix, in exactly one category. */`,
+    `export const iconCategories: readonly IconaCategory[] = ${JSON.stringify(categories, null, 2)};`,
+    ``,
+    `/** Icons drawn for Icona, not part of Solar (names without the style suffix). */`,
+    `export const iconaOriginals: readonly string[] = ${JSON.stringify(originals)};`,
     ``
   ].join("\n");
 

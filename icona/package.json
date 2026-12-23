@@ -1,7 +1,7 @@
 {
   "name": "@emiluzelac/icona",
-  "version": "0.2.0",
-  "description": "React icon library — 7,494 icons in 6 styles from the Solar icon set, tree-shakeable with a Lucide-inspired API.",
+  "version": "0.3.0",
+  "description": "React icon library — 10,098 icons in 6 styles from the Solar icon set, tree-shakeable with a Lucide-inspired API.",
   "license": "CC-BY-4.0",
   "repository": {
     "type": "git",
@@ -43,7 +43,7 @@
   },
   "scripts": {
     "generate": "node scripts/generate-icons.mjs",
-    "build": "npm run generate && tsup",
+    "build": "npm run generate && tsup && node scripts/write-types.mjs",
     "test": "node --test scripts/smoke-test.mjs",
     "prepublishOnly": "npm run build && npm test"
   },

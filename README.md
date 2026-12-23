@@ -1,6 +1,8 @@
 # icona
 
-The `@emiluzelac/icona` React icon package lives in [`icona/`](icona/README.md), with its preview site in `icona/examples/preview`.
+The `@emiluzelac/icona` React icon package lives in [`icona/`](icona/README.md), with its preview site in `icona/examples/preview`. The site is built on
+[Graphite](https://github.com/emiluzelac/graphite): its components are in `src/components/ui`, unmodified, so
+`npx shadcn add @graphite/<name>` updates them.
 
 ## Where this lives
 
