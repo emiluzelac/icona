@@ -20,7 +20,14 @@ import {
   type ReactNode
 } from "react";
 import * as Icona from "@emiluzelac/icona";
-import { CrownMinimalisticBoldDuotone, iconNames, iconStyles } from "@emiluzelac/icona";
+import {
+  CrownBold,
+  CrownMinimalisticBoldDuotone,
+  iconCategories,
+  iconaOriginals,
+  iconNames,
+  iconStyles
+} from "@emiluzelac/icona";
 import type { IconaIconProps, IconaStyle } from "@emiluzelac/icona";
 
 type IconComponent = (props: IconaIconProps) => JSX.Element;
@@ -57,18 +64,38 @@ function displayName(base: string): string {
   return base
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/([a-z])(\d)/g, "$1 $2")
     .trim();
 }
 
+const categoryOf = new Map(iconCategories.flatMap((c) => c.icons.map((base) => [base, c] as const)));
+const originals = new Set(iconaOriginals);
+
+/** What the category list can select besides a category's id. */
+const ALL = "all";
+const ORIGINALS = "originals";
+
 const indexed = iconNames.map((name) => {
   const { base, style } = splitName(name);
+  const category = categoryOf.get(base);
   return {
     name,
     base,
     style,
-    haystack: `${name.toLowerCase()} ${searchTokens(base)}`
+    category: category?.id ?? "",
+    original: originals.has(base),
+    haystack: `${name.toLowerCase()} ${searchTokens(base)}`,
+    categoryText: category?.label.toLowerCase() ?? ""
   };
 });
+
+type Item = (typeof indexed)[number];
+
+function inSelection(item: Item, selection: string): boolean {
+  if (selection === ALL) return true;
+  if (selection === ORIGINALS) return item.original;
+  return item.category === selection;
+}
 
 /* Theme -------------------------------------------------------------------- */
 
@@ -101,20 +128,64 @@ export function App() {
   const deferred = useDeferredValue(query);
   const { theme, toggleTheme } = useTheme();
 
-  const filtered = useMemo(() => {
-    const q = deferred.trim().toLowerCase();
+  const [selection, setSelection] = useState(ALL);
+  const scrollRef = useRef<HTMLElement>(null);
+
+  // Everything the search matches in this style, whatever the category: icons
+  // named like the query first, then icons whose category is.
+  const matches = useMemo(() => {
+    const tokens = deferred.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = indexed.filter((it) => it.style === style);
-    if (!q) return list;
-    const tokens = q.split(/\s+/);
-    return list.filter(({ haystack }) => tokens.every((t) => haystack.includes(t)));
+    if (tokens.length === 0) return list;
+    const byName = list.filter((it) => tokens.every((t) => it.haystack.includes(t)));
+    const named = new Set(byName);
+    const byCategory = list.filter(
+      (it) => !named.has(it) && tokens.every((t) => `${it.haystack} ${it.categoryText}`.includes(t))
+    );
+    return [...byName, ...byCategory];
   }, [deferred, style]);
+
+  const options = useMemo(
+    () =>
+      [
+        { id: ALL, label: "All icons" },
+        { id: ORIGINALS, label: "Icona originals" },
+        ...iconCategories
+      ].map(({ id, label }) => ({
+        id,
+        label,
+        count: matches.filter((it) => inSelection(it, id)).length
+      })),
+    [matches]
+  );
+
+  const filtered = useMemo(
+    () => matches.filter((it) => inSelection(it, selection)),
+    [matches, selection]
+  );
+  const selectedLabel = options.find((o) => o.id === selection)?.label ?? "All icons";
+  const searching = deferred.trim() !== "";
+
+  // Browsing everything is grouped under headings; a search or a category is one list.
+  const groups =
+    selection === ALL && !searching
+      ? iconCategories.map((c) => ({
+          id: c.id,
+          label: c.label,
+          items: filtered.filter((it) => it.category === c.id)
+        }))
+      : [{ id: selection, label: searching ? (selection === ALL ? "Results" : `Results in ${selectedLabel}`) : selectedLabel, items: filtered }];
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [selection, deferred]);
 
   const styleIndex = STYLE_ORDER.indexOf(style);
 
   return (
-    <div className="min-h-screen">
-      {/* ── Sticky header ─────────────────────────────────────────────────── */}
-      <div className="sticky top-0 z-20 border-b border-gray-200 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+    <div className="flex h-dvh flex-col">
+      {/* ── Header ────────────────────────────────────────────────────────── */}
+      <div className="shrink-0 border-b border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900">
         <header className="px-4 pt-4 pb-2 sm:px-6 sm:pt-5 sm:pb-3">
           <div className="flex items-center justify-between">
             {/* Brand */}
@@ -141,17 +212,31 @@ export function App() {
         <div className="px-4 pb-3 sm:px-6 sm:pb-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
             {/* Search */}
-            <Field className="min-w-0 sm:flex-1">
+            <Field className="min-w-0 sm:min-w-64 sm:flex-1">
               <Label className="sr-only">Search icons</Label>
               <Input
                 autoFocus
                 type="search"
-                placeholder={`Search ${filtered.length.toLocaleString()} ${style} icons…`}
+                placeholder="Search icons, e.g. heart, arrow, payments…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="block w-full rounded-lg border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-white/5 px-3 py-1.5 text-sm/6 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/40 focus:not-data-focus:outline-none data-focus:outline-2 data-focus:-outline-offset-2 data-focus:outline-blue-500/40 dark:data-focus:outline-white/25"
               />
             </Field>
+
+            {/* Category, on screens without room for the sidebar */}
+            <select
+              aria-label="Category"
+              value={selection}
+              onChange={(e) => setSelection(e.target.value)}
+              className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-slate-800 px-3 py-2 text-sm/6 text-gray-900 dark:text-white sm:w-56 lg:hidden"
+            >
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label} ({o.count.toLocaleString()})
+                </option>
+              ))}
+            </select>
 
             {/* Style tabs */}
             <TabGroup
@@ -174,43 +259,114 @@ export function App() {
         </div>
       </div>
 
-      {/* ── Icon grid ─────────────────────────────────────────────────────── */}
-      <main className="px-4 py-5 sm:px-6 sm:py-6">
-        <div className="w-full">
+      <div className="flex min-h-0 flex-1">
+        {/* ── Categories ──────────────────────────────────────────────────── */}
+        <nav
+          aria-label="Categories"
+          className="hidden w-60 shrink-0 overflow-y-auto border-r border-gray-200 dark:border-white/10 px-3 py-4 lg:block"
+        >
+          <ul className="space-y-0.5">
+            {options
+              // While searching, only the categories with something in them.
+              .filter((o) => !searching || o.count > 0 || o.id === ALL || o.id === selection)
+              .map((o) => (
+              <li key={o.id} className={o.id === ORIGINALS ? "mb-3 border-b border-gray-200 pb-3 dark:border-white/10" : undefined}>
+                <button
+                  type="button"
+                  aria-current={selection === o.id ? "true" : undefined}
+                  onClick={() => setSelection(o.id)}
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-blue-500/60 ${
+                    selection === o.id
+                      ? "bg-gray-900 font-medium text-white dark:bg-white/15"
+                      : `hover:bg-gray-100 dark:hover:bg-white/5 ${
+                          o.count === 0 ? "text-gray-400 dark:text-slate-500" : "text-gray-700 dark:text-slate-300"
+                        }`
+                  }`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {o.id === ORIGINALS && <CrownBold size={14} className="shrink-0 text-amber-500 dark:text-amber-400" />}
+                  <span className="text-xs tabular-nums opacity-70">{o.count.toLocaleString()}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {/* ── Icon grid ───────────────────────────────────────────────────── */}
+        <main ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {filtered.length === 0 ? (
-            <div className="py-24 text-center text-sm text-gray-400 dark:text-white/40">
-              No icons match &ldquo;{query}&rdquo;.
+            <div className="py-24 text-center text-sm text-gray-500 dark:text-slate-400">
+              <p>
+                No icons match &ldquo;{query}&rdquo;{selection !== ALL && ` in ${selectedLabel}`}.
+              </p>
+              {selection !== ALL && matches.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelection(ALL)}
+                  className="mt-3 cursor-pointer font-medium text-gray-900 underline underline-offset-4 dark:text-white"
+                >
+                  Show {matches.length.toLocaleString()} in all icons
+                </button>
+              )}
             </div>
           ) : (
-            <div
-              className="grid gap-1"
-              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))" }}
-            >
-              {filtered.map((item) => {
-                const Icon = iconMap[item.name];
-                if (!Icon) return null;
-                return (
-                  <button
-                    key={item.name}
-                    type="button"
-                    onClick={() => setActive(item.name)}
-                    title={item.name}
-                    className="group flex flex-col items-center justify-center gap-2 rounded-xl px-2 py-3 text-gray-500 dark:text-white/70 transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white focus:not-data-focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 dark:focus-visible:ring-white/25"
-                  >
-                    <Icon size={36} />
-                    <span className="w-full truncate px-1 text-center text-[11px] leading-tight text-gray-400 dark:text-white/30 group-hover:text-gray-500 dark:group-hover:text-white/50">
-                      {displayName(item.base)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            groups.map((group, i) => (
+              <section
+                key={group.id}
+                aria-label={group.label}
+                // The first groups are on screen at load; the rest render as they come near.
+                className={`mb-8 ${i > 2 ? "[contain-intrinsic-size:auto_none_auto_400px] [content-visibility:auto]" : ""}`}
+              >
+                <h2 className="mb-2 flex items-baseline gap-2 px-2 text-sm font-semibold text-gray-900 dark:text-white">
+                  {group.label}
+                  <span className="text-xs font-normal tabular-nums text-gray-500 dark:text-slate-400">
+                    {group.items.length.toLocaleString()}
+                  </span>
+                </h2>
+                <div
+                  className="grid gap-1"
+                  style={{ gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))" }}
+                >
+                  {group.items.map((item) => (
+                    <IconTile key={item.name} item={item} onOpen={setActive} />
+                  ))}
+                </div>
+              </section>
+            ))
           )}
-        </div>
-      </main>
+        </main>
+      </div>
 
       <IconDialog name={active} onClose={() => setActive(null)} />
     </div>
+  );
+}
+
+/* Icon tile ---------------------------------------------------------------- */
+
+function IconTile({ item, onOpen }: { item: Item; onOpen: (name: string) => void }) {
+  const Icon = iconMap[item.name];
+  if (!Icon) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item.name)}
+      title={item.original ? `${item.name} (Icona original)` : item.name}
+      className="group relative flex cursor-pointer flex-col items-center justify-start gap-3 rounded-xl px-1 py-4 text-gray-700 dark:text-white/80 transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white focus:not-data-focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 dark:focus-visible:ring-white/25"
+    >
+      {/* The package's default size, so the grid shows what an app gets. */}
+      <Icon size={24} />
+      <span className="line-clamp-2 w-full text-center text-[11px] leading-4 text-gray-500 dark:text-slate-400">
+        {displayName(item.base)}
+      </span>
+      {item.original && (
+        <CrownBold
+          size={12}
+          title="Icona original"
+          className="absolute top-2 right-2 text-amber-500 dark:text-amber-400"
+        />
+      )}
+    </button>
   );
 }
 
@@ -342,8 +498,14 @@ function IconDialog({ name, onClose }: { name: string | null; onClose: () => voi
                     {meta.base}
                   </DialogTitle>
                   <p className="text-sm/6 text-gray-500 dark:text-slate-400">
-                    {meta.style} &middot; <span className="font-mono">{name}</span>
+                    {categoryOf.get(meta.base)?.label} &middot; {meta.style}
                   </p>
+                  {originals.has(meta.base) && (
+                    <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+                      <CrownBold size={12} />
+                      Icona original
+                    </p>
+                  )}
                 </div>
                 <CloseButton onClick={onClose} />
               </div>

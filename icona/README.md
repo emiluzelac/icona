@@ -17,14 +17,14 @@ Peer deps: `react ^17 || ^18 || ^19`.
 ## Usage
 
 ```tsx
-import { HeartLinear, HeartBoldDuotone, BellOutline } from "@emiluzelac/icona";
+import { HeartLinear, HeartBoldDuotone, BellLinear } from "@emiluzelac/icona";
 
 export function Toolbar() {
   return (
     <>
       <HeartLinear size={24} />
       <HeartBoldDuotone size={32} color="crimson" />
-      <BellOutline size={20} strokeWidth={2} />
+      <BellLinear size={20} strokeWidth={2} />
     </>
   );
 }
@@ -36,7 +36,7 @@ Every icon accepts the standard `SVGProps<SVGSVGElement>` plus:
 | ------------- | --------------------- | -------------- | ------------------------------------------------------------------ |
 | `size`        | `number \| string`    | `24`           | Sets `width` and `height`.                                         |
 | `color`       | `string`              | `currentColor` | All paths reference `currentColor`, so this works via CSS too.     |
-| `strokeWidth` | `number \| string`    | —              | Forwarded to the root `<svg>`. Solar's Linear/Broken art bakes `stroke-width="1.5"` into each path (which takes precedence), so it has no visible effect on those styles yet. |
+| `strokeWidth` | `number \| string`    | `1.5`          | Line weight of the Linear, Broken and LineDuotone styles, on the 24px grid (it scales with `size`). Small accents (dots) keep their own weight. The filled styles (Outline, Bold, BoldDuotone) are shapes, so it does not change them. |
 | `title`       | `string`              | —              | When set, adds `<title>` and `role="img"` for accessibility.       |
 
 ## Styles
@@ -63,6 +63,20 @@ iconNames.length; // 7494
 
 > **Tip — naming icons starting with a digit:** SVGs whose filename begins with
 > a number get an `Icon` prefix, e.g. `4k.svg` → `Icon4kLinear`.
+
+## Categories and Icona's own icons
+
+```ts
+import { iconCategories, iconaOriginals } from "@emiluzelac/icona";
+
+iconCategories[0]; // { id: "arrows", label: "Arrows", icons: ["AltArrowDown", …] }
+iconaOriginals;    // ["ChevronUpDown"], drawn for Icona, not part of Solar
+```
+
+Names there have no style suffix, and every icon is in exactly one category.
+Both come from [`svg/categories.json`](../svg/categories.json): the folders in
+`svg/` keep Solar's names, and that file groups and labels them. A new icon of
+our own goes into a folder as usual plus one line in its `originals` list.
 
 ## Color & duotone behavior
 

@@ -41,13 +41,49 @@ test("renderToStaticMarkup produces an svg with currentColor and no hardcoded br
   }
 });
 
-test("strokeWidth prop overrides default for stroked icons", async () => {
+async function render(name, props) {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
+  assert.ok(mod[name], `${name} should exist`);
+  return renderToStaticMarkup(createElement(mod[name], props));
+}
 
-  const Icon = mod.AddCircleLinear;
-  assert.ok(Icon, "AddCircleLinear should exist");
-  const html = renderToStaticMarkup(createElement(Icon, { strokeWidth: 2 }));
-  assert.match(html, /stroke-width="2"/);
+test("strokeWidth reaches the lines: 1.5 by default, and no path overrides it", async () => {
+  for (const name of ["AddCircleLinear", "AddCircleBroken", "AddCircleLineDuotone", "HeartLinear"]) {
+    assert.deepEqual((await render(name)).match(/stroke-width="[^"]*"/g), ['stroke-width="1.5"']);
+    assert.deepEqual((await render(name, { strokeWidth: 1 })).match(/stroke-width="[^"]*"/g), ['stroke-width="1"']);
+  }
+});
+
+test("lines inside a group that sets no width of its own still follow the prop", async () => {
+  const html = await render("SmileCircleLinear", { strokeWidth: 2 });
+  assert.match(html, /<circle(?![^>]*stroke-width)/);
+  assert.match(html, /<ellipse[^>]*stroke-width="1"/);
+});
+
+test("accent dots keep their own width", async () => {
+  assert.match(await render("ChatDotsLinear", { strokeWidth: 1 }), /<path[^>]*stroke-width="2"/);
+});
+
+test("rectangles keep their size", async () => {
+  const mod = await import(path.join(packageRoot, "dist", "index.js"));
+  for (const name of mod.iconNames) {
+    for (const rect of (await render(name)).match(/<rect[^>]*>/g) ?? []) {
+      assert.match(rect, / width="[^"]+"/, `${name} has a rect with no width`);
+      assert.match(rect, / height="[^"]+"/, `${name} has a rect with no height`);
+    }
+  }
+});
+
+test("every icon is in exactly one category", async () => {
+  const mod = await import(path.join(packageRoot, "dist", "index.js"));
+  const listed = mod.iconCategories.flatMap((c) => c.icons);
+  const bases = mod.iconNames.filter((n) => n.endsWith("Linear")).map((n) => n.slice(0, -"Linear".length));
+  assert.deepEqual([...listed].sort(), [...bases].sort());
+});
+
+test("Icona's own icons are marked", async () => {
+  const mod = await import(path.join(packageRoot, "dist", "index.js"));
+  assert.deepEqual([...mod.iconaOriginals], ["ChevronUpDown"]);
 });
