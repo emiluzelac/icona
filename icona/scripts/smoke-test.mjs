@@ -9,18 +9,18 @@ const packageRoot = path.resolve(__dirname, "..");
 test("dist exports the full icon set", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
   assert.ok(Array.isArray(mod.iconNames), "iconNames should be exported");
-  assert.equal(mod.iconNames.length, 10110, `expected 10110 icons, got ${mod.iconNames.length}`);
+  assert.equal(mod.iconNames.length, 10098, `expected 10098 icons, got ${mod.iconNames.length}`);
   assert.deepEqual(
     [...mod.iconStyles].sort(),
     ["Bold", "BoldDuotone", "Broken", "LineDuotone", "Linear", "Outline"]
   );
 });
 
-test("each style has 1685 icons", async () => {
+test("each style has 1683 icons", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
   for (const style of mod.iconStyles) {
     const exact = mod.iconNames.filter((n) => n.slice(-style.length) === style).length;
-    assert.ok(exact >= 1685, `expected 1685 ${style} icons, got ${exact}`);
+    assert.ok(exact >= 1683, `expected 1683 ${style} icons, got ${exact}`);
   }
 });
 
@@ -85,5 +85,5 @@ test("every icon is in exactly one category", async () => {
 
 test("Icona's own icons are marked", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
-  assert.deepEqual([...mod.iconaOriginals], ["ChevronUpDown", "ListBulleted", "ListNumbered"]);
+  assert.deepEqual([...mod.iconaOriginals], ["ChevronUpDown"]);
 });

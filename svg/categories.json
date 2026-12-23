@@ -39,5 +39,5 @@
     { "id": "nature", "label": "Nature & Animals", "folders": ["nature"], "icons": ["cat", "paw"] },
     { "id": "space", "label": "Space", "folders": ["astronomy"] }
   ],
-  "originals": ["chevron-up-down", "list-bulleted", "list-numbered"]
+  "originals": ["chevron-up-down"]
 }

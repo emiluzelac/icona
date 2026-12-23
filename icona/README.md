@@ -1,6 +1,6 @@
 # icona
 
-10,110 icons across 6 visual styles, sourced from [Solar Icons](https://solar-icons.vercel.app)
+10,098 icons across 6 visual styles, sourced from [Solar Icons](https://solar-icons.vercel.app)
 by [480 Design](https://www.figma.com/community/file/1166831539721848736)
 and exposed as tree-shakeable React components. The API is inspired by
 [Lucide](https://lucide.dev) (per-icon ESM exports, `forwardRef`, `currentColor`)
@@ -58,7 +58,7 @@ Discoverable at runtime:
 import { iconNames, iconStyles } from "@emiluzelac/icona";
 
 iconStyles; // ["Bold", "BoldDuotone", "Broken", "LineDuotone", "Linear", "Outline"]
-iconNames.length; // 10110
+iconNames.length; // 10098
 ```
 
 > **Tip — naming icons starting with a digit:** SVGs whose filename begins with
@@ -70,7 +70,7 @@ iconNames.length; // 10110
 import { iconCategories, iconaOriginals } from "@emiluzelac/icona";
 
 iconCategories[0]; // { id: "arrows", label: "Arrows", icons: ["AltArrowDown", …] }
-iconaOriginals;    // ["ChevronUpDown", "ListBulleted", …], drawn for Icona, not part of Solar
+iconaOriginals;    // ["ChevronUpDown"], drawn for Icona, not part of Solar
 ```
 
 Names there have no style suffix, and every icon is in exactly one category.
@@ -95,7 +95,7 @@ duotone variants automatically adapt to your theme.
 Icona ships a single barrel (`dist/index.js`) with `sideEffects: false` and
 fully isolated icon definitions. Modern bundlers (Vite, webpack 5, esbuild,
 Rollup, Next.js, Remix) include only what you import — even though the package
-exposes 10,110 components, your bundle only gets the ones you use.
+exposes 10,098 components, your bundle only gets the ones you use.
 
 ## Demo
 
