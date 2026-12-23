@@ -21,14 +21,14 @@ import {
 } from "react";
 import * as Icona from "@emiluzelac/icona";
 import {
-  CrownBold,
-  CrownMinimalisticBoldDuotone,
   iconCategories,
   iconaOriginals,
   iconNames,
   iconStyles
 } from "@emiluzelac/icona";
 import type { IconaIconProps, IconaStyle } from "@emiluzelac/icona";
+import { IconaMark } from "./IconaMark";
+import keywords from "../../../../svg/keywords.json";
 
 type IconComponent = (props: IconaIconProps) => JSX.Element;
 const iconMap = Icona as unknown as Record<string, IconComponent>;
@@ -71,6 +71,26 @@ function displayName(base: string): string {
 const categoryOf = new Map(iconCategories.flatMap((c) => c.icons.map((base) => [base, c] as const)));
 const originals = new Set(iconaOriginals);
 
+/** "alt-arrow-down" → "AltArrowDown", as the package names it. */
+function componentBase(file: string): string {
+  const name = file.split(/[^a-zA-Z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+  return /^\d/.test(name) ? `Icon${name}` : name;
+}
+
+/** Everyday words for each icon ("gear" → Settings), from svg/keywords.json. */
+const wordsOf = new Map<string, string[]>();
+{
+  const { $comment: _, ...words } = keywords as Record<string, string | string[]>;
+  const bases = iconCategories.flatMap((c) => c.icons);
+  for (const [word, files] of Object.entries(words)) {
+    for (const file of files as string[]) {
+      const base = componentBase(file);
+      const hits = file.endsWith("*") ? bases.filter((b) => b.startsWith(base)) : [base];
+      for (const hit of hits) wordsOf.set(hit, [...(wordsOf.get(hit) ?? []), ...word.split("-"), word]);
+    }
+  }
+}
+
 /** What the category list can select besides a category's id. */
 const ALL = "all";
 const ORIGINALS = "originals";
@@ -85,11 +105,24 @@ const indexed = iconNames.map((name) => {
     category: category?.id ?? "",
     original: originals.has(base),
     haystack: `${name.toLowerCase()} ${searchTokens(base)}`,
-    categoryText: category?.label.toLowerCase() ?? ""
+    nameWords: searchTokens(base).replace(/([a-z])(\d)/g, "$1 $2").split(" "),
+    keywords: wordsOf.get(base) ?? [],
+    categoryWords: category?.label.toLowerCase().split(/[^a-z]+/).filter(Boolean) ?? []
   };
 });
 
 type Item = (typeof indexed)[number];
+
+/** How well one typed word fits an icon: lower is better, null is no match. */
+function rank(item: Item, token: string): number | null {
+  if (item.nameWords.includes(token)) return 0;
+  if (item.keywords.includes(token)) return 1;
+  if (item.nameWords.some((w) => w.startsWith(token))) return 2;
+  if (item.haystack.includes(token)) return 3;
+  if (item.keywords.some((w) => w.startsWith(token))) return 4;
+  if (item.categoryWords.some((w) => w.startsWith(token))) return 5;
+  return null;
+}
 
 function inSelection(item: Item, selection: string): boolean {
   if (selection === ALL) return true;
@@ -131,18 +164,19 @@ export function App() {
   const [selection, setSelection] = useState(ALL);
   const scrollRef = useRef<HTMLElement>(null);
 
-  // Everything the search matches in this style, whatever the category: icons
-  // named like the query first, then icons whose category is.
+  // Everything the search matches in this style, whatever the category, best first.
   const matches = useMemo(() => {
     const tokens = deferred.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = indexed.filter((it) => it.style === style);
     if (tokens.length === 0) return list;
-    const byName = list.filter((it) => tokens.every((t) => it.haystack.includes(t)));
-    const named = new Set(byName);
-    const byCategory = list.filter(
-      (it) => !named.has(it) && tokens.every((t) => `${it.haystack} ${it.categoryText}`.includes(t))
-    );
-    return [...byName, ...byCategory];
+    return list
+      .map((it) => {
+        const ranks = tokens.map((t) => rank(it, t));
+        return { it, score: ranks.includes(null) ? null : ranks.reduce<number>((sum, r) => sum + (r ?? 0), 0) };
+      })
+      .filter((m): m is { it: Item; score: number } => m.score !== null)
+      .sort((x, y) => x.score - y.score)
+      .map((m) => m.it);
   }, [deferred, style]);
 
   const options = useMemo(
@@ -190,10 +224,7 @@ export function App() {
           <div className="flex items-center justify-between">
             {/* Brand */}
             <div className="flex items-center gap-2.5">
-              <CrownMinimalisticBoldDuotone
-                size={26}
-                className="shrink-0 text-amber-500 dark:text-amber-400"
-              />
+              <IconaMark size={26} className="shrink-0" />
               <div>
                 <h1 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white leading-none">
                   Icona
@@ -217,7 +248,7 @@ export function App() {
               <Input
                 autoFocus
                 type="search"
-                placeholder="Search icons, e.g. heart, arrow, payments…"
+                placeholder="Search icons, e.g. heart, gear, email…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="block w-full rounded-lg border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-white/5 px-3 py-1.5 text-sm/6 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/40 focus:not-data-focus:outline-none data-focus:outline-2 data-focus:-outline-offset-2 data-focus:outline-blue-500/40 dark:data-focus:outline-white/25"
@@ -284,7 +315,7 @@ export function App() {
                   }`}
                 >
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                  {o.id === ORIGINALS && <CrownBold size={14} className="shrink-0 text-amber-500 dark:text-amber-400" />}
+                  {o.id === ORIGINALS && <IconaMark size={14} className="shrink-0" />}
                   <span className="text-xs tabular-nums opacity-70">{o.count.toLocaleString()}</span>
                 </button>
               </li>
@@ -360,11 +391,7 @@ function IconTile({ item, onOpen }: { item: Item; onOpen: (name: string) => void
         {displayName(item.base)}
       </span>
       {item.original && (
-        <CrownBold
-          size={12}
-          title="Icona original"
-          className="absolute top-2 right-2 text-amber-500 dark:text-amber-400"
-        />
+        <IconaMark size={12} title="Icona original" className="absolute top-2 right-2" />
       )}
     </button>
   );
@@ -501,8 +528,8 @@ function IconDialog({ name, onClose }: { name: string | null; onClose: () => voi
                     {categoryOf.get(meta.base)?.label} &middot; {meta.style}
                   </p>
                   {originals.has(meta.base) && (
-                    <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
-                      <CrownBold size={12} />
+                    <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-white/10 dark:text-slate-200">
+                      <IconaMark size={12} />
                       Icona original
                     </p>
                   )}

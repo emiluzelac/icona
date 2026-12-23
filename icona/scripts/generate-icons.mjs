@@ -9,6 +9,7 @@ const workspaceRoot = path.resolve(packageRoot, "..");
 const sourceRoot = path.join(workspaceRoot, "svg");
 const iconsDir = path.join(packageRoot, "src", "icons");
 const indexPath = path.join(packageRoot, "src", "index.ts");
+const keywordsPath = path.join(sourceRoot, "keywords.json");
 const categoriesPath = path.join(sourceRoot, "categories.json");
 const reportPath = path.join(packageRoot, "icon-report.json");
 
@@ -79,6 +80,18 @@ function readSvgFiles() {
     }
   }
   return out;
+}
+
+/** svg/keywords.json belongs to the preview site; a word must still find an icon. */
+function checkKeywords(files) {
+  const bases = [...new Set(files.map((f) => f.base))];
+  const { $comment, ...keywords } = JSON.parse(fs.readFileSync(keywordsPath, "utf8"));
+  const lost = Object.entries(keywords).flatMap(([word, patterns]) =>
+    patterns
+      .filter((p) => !bases.some((b) => (p.endsWith("*") ? b.startsWith(p.slice(0, -1)) : b === p)))
+      .map((p) => `"${word}": "${p}" matches no icon`)
+  );
+  if (lost.length > 0) throw new Error(`svg/keywords.json:\n  ${lost.join("\n  ")}`);
 }
 
 /** Resolve svg/categories.json against the files: which category each icon is in. */
@@ -254,6 +267,7 @@ async function main() {
 
   const files = readSvgFiles();
   console.log(`Found ${files.length} source SVGs`);
+  checkKeywords(files);
   const { categories, originals } = resolveCategories(files);
 
   const finalNames = new Set();

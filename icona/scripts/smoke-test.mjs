@@ -6,21 +6,21 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(__dirname, "..");
 
-test("dist exports the full Solar icon set", async () => {
+test("dist exports the full icon set", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
   assert.ok(Array.isArray(mod.iconNames), "iconNames should be exported");
-  assert.equal(mod.iconNames.length, 7494, `expected 7494 icons, got ${mod.iconNames.length}`);
+  assert.equal(mod.iconNames.length, 10110, `expected 10110 icons, got ${mod.iconNames.length}`);
   assert.deepEqual(
     [...mod.iconStyles].sort(),
     ["Bold", "BoldDuotone", "Broken", "LineDuotone", "Linear", "Outline"]
   );
 });
 
-test("each style has 1249 icons", async () => {
+test("each style has 1685 icons", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
   for (const style of mod.iconStyles) {
     const exact = mod.iconNames.filter((n) => n.slice(-style.length) === style).length;
-    assert.ok(exact >= 1249, `expected 1249 ${style} icons, got ${exact}`);
+    assert.ok(exact >= 1685, `expected 1685 ${style} icons, got ${exact}`);
   }
 });
 
@@ -85,5 +85,5 @@ test("every icon is in exactly one category", async () => {
 
 test("Icona's own icons are marked", async () => {
   const mod = await import(path.join(packageRoot, "dist", "index.js"));
-  assert.deepEqual([...mod.iconaOriginals], ["ChevronUpDown"]);
+  assert.deepEqual([...mod.iconaOriginals], ["ChevronUpDown", "ListBulleted", "ListNumbered"]);
 });
